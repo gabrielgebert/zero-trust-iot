@@ -1,0 +1,8 @@
+__pycache__/
+*.pyc
+database/zerotrust.db
+database/zerotrust.db-wal
+database/zerotrust.db-shm
+simulator/device_credentials.json
+.venv/
+logs/

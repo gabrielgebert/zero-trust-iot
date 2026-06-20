@@ -1,0 +1,515 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Zero Trust // IoT Security Engine</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<style>
+  :root{
+    --bg:#0a0d11;
+    --panel:#12171d;
+    --panel-border:#1f2730;
+    --grid-line: rgba(255,255,255,0.04);
+    --text-primary:#e7edf3;
+    --text-muted:#7c8a99;
+    --text-dim:#4d5a68;
+    --trust:#19e3c2;
+    --warn:#ffb020;
+    --danger:#ff4d5e;
+    --info:#5b7fff;
+    --radius:10px;
+  }
+  *{box-sizing:border-box;}
+  html,body{margin:0;padding:0;}
+  body{
+    background:
+      linear-gradient(var(--grid-line) 1px, transparent 1px) 0 0/42px 42px,
+      linear-gradient(90deg, var(--grid-line) 1px, transparent 1px) 0 0/42px 42px,
+      var(--bg);
+    color:var(--text-primary);
+    font-family:'IBM Plex Mono', monospace;
+    min-height:100vh;
+    padding:24px;
+  }
+  h1,h2,h3,.display{font-family:'Space Grotesk', sans-serif;}
+  .tabular{font-variant-numeric: tabular-nums;}
+
+  /* ---------- header ---------- */
+  header{
+    display:flex;align-items:center;justify-content:space-between;
+    margin-bottom:22px;flex-wrap:wrap;gap:12px;
+  }
+  .brand{display:flex;align-items:center;gap:12px;}
+  .brand-mark{
+    width:38px;height:38px;border-radius:8px;
+    background:conic-gradient(from 0deg, var(--trust), var(--info), var(--trust));
+    display:flex;align-items:center;justify-content:center;
+    box-shadow:0 0 22px rgba(25,227,194,0.35);
+    position:relative;
+  }
+  .brand-mark::after{
+    content:"";position:absolute;inset:5px;border-radius:5px;background:var(--bg);
+  }
+  .brand-mark::before{
+    content:"";position:absolute;width:6px;height:6px;border-radius:50%;background:var(--trust);
+    box-shadow:0 0 8px var(--trust);
+  }
+  .brand h1{font-size:19px;margin:0;letter-spacing:0.5px;font-weight:700;}
+  .brand .sub{font-size:11px;color:var(--text-muted);letter-spacing:1.5px;text-transform:uppercase;}
+  .live-status{
+    display:flex;align-items:center;gap:8px;font-size:12px;color:var(--text-muted);
+    background:var(--panel);border:1px solid var(--panel-border);padding:8px 14px;border-radius:20px;
+  }
+  .live-dot{width:8px;height:8px;border-radius:50%;background:var(--trust);box-shadow:0 0 8px var(--trust);
+    animation:pulse 1.8s ease-in-out infinite;}
+  @keyframes pulse{0%,100%{opacity:1;}50%{opacity:0.35;}}
+
+  /* ---------- stat cards ---------- */
+  .stats-row{
+    display:grid;grid-template-columns:repeat(auto-fit, minmax(170px,1fr));
+    gap:14px;margin-bottom:20px;
+  }
+  .stat-card{
+    background:var(--panel);border:1px solid var(--panel-border);border-radius:var(--radius);
+    padding:16px 18px;position:relative;overflow:hidden;
+  }
+  .stat-card .label{font-size:10.5px;color:var(--text-muted);text-transform:uppercase;letter-spacing:1.2px;}
+  .stat-card .value{font-family:'Space Grotesk',sans-serif;font-size:30px;font-weight:700;margin-top:6px;}
+  .stat-card .value.trust{color:var(--trust);}
+  .stat-card .value.warn{color:var(--warn);}
+  .stat-card .value.danger{color:var(--danger);}
+  .stat-card .breakdown{display:flex;gap:10px;margin-top:8px;font-size:11px;color:var(--text-muted);}
+  .dot{display:inline-block;width:7px;height:7px;border-radius:50%;margin-right:4px;}
+
+  /* ---------- main grid ---------- */
+  .main-grid{display:grid;grid-template-columns:1.6fr 1fr;gap:16px;margin-bottom:16px;}
+  @media (max-width:980px){.main-grid{grid-template-columns:1fr;}}
+
+  .panel{
+    background:var(--panel);border:1px solid var(--panel-border);border-radius:var(--radius);
+    padding:18px 20px;
+  }
+  .panel-title{
+    font-family:'Space Grotesk',sans-serif;font-size:13px;font-weight:600;
+    text-transform:uppercase;letter-spacing:1px;color:var(--text-muted);margin:0 0 14px 0;
+    display:flex;align-items:center;justify-content:space-between;
+  }
+  .panel-title .hint{font-size:10px;color:var(--text-dim);text-transform:none;letter-spacing:0;}
+
+  canvas#trustChart{max-height:300px;}
+
+  /* ---------- device radar cards ---------- */
+  .device-grid{display:grid;grid-template-columns:repeat(auto-fill, minmax(150px,1fr));gap:12px;}
+  .device-card{
+    background:#0d1217;border:1px solid var(--panel-border);border-radius:var(--radius);
+    padding:14px;text-align:center;position:relative;
+  }
+  .radar-gauge{
+    width:84px;height:84px;margin:0 auto 8px auto;position:relative;
+    border-radius:50%;
+  }
+  .radar-sweep{
+    position:absolute;inset:0;border-radius:50%;
+    background:conic-gradient(from 0deg, transparent 0deg, rgba(25,227,194,0.35) 25deg, transparent 60deg);
+    animation:spin 3.2s linear infinite;
+  }
+  @keyframes spin{to{transform:rotate(360deg);}}
+  .radar-gauge svg{position:absolute;inset:0;transform:rotate(-90deg);}
+  .radar-gauge .score-text{
+    position:absolute;inset:0;display:flex;align-items:center;justify-content:center;
+    flex-direction:column;font-family:'Space Grotesk',sans-serif;
+  }
+  .radar-gauge .score-text .num{font-size:20px;font-weight:700;}
+  .device-name{font-size:11.5px;font-weight:600;margin-top:2px;color:var(--text-primary);
+    overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+  .device-type{font-size:9.5px;color:var(--text-dim);text-transform:uppercase;letter-spacing:0.6px;margin-top:2px;}
+  .badge{
+    display:inline-block;margin-top:8px;padding:2px 10px;border-radius:20px;
+    font-size:9.5px;letter-spacing:0.8px;text-transform:uppercase;font-weight:600;
+  }
+  .badge.ALLOW{background:rgba(25,227,194,0.15);color:var(--trust);}
+  .badge.CHALLENGE{background:rgba(255,176,32,0.15);color:var(--warn);}
+  .badge.DENY{background:rgba(255,77,94,0.15);color:var(--danger);}
+  .last-seen{font-size:9px;color:var(--text-dim);margin-top:6px;}
+
+  /* ---------- alert feed ---------- */
+  .alert-feed{
+    max-height:330px;overflow-y:auto;display:flex;flex-direction:column;gap:8px;
+  }
+  .alert-feed::-webkit-scrollbar{width:6px;}
+  .alert-feed::-webkit-scrollbar-thumb{background:var(--panel-border);border-radius:4px;}
+  .alert-row{
+    display:flex;gap:10px;padding:9px 10px;border-radius:6px;background:#0d1217;
+    border-left:3px solid var(--text-dim);font-size:11.5px;align-items:flex-start;
+  }
+  .alert-row.CRITICAL{border-left-color:var(--danger);}
+  .alert-row.HIGH{border-left-color:var(--warn);}
+  .alert-row.MEDIUM{border-left-color:var(--info);}
+  .alert-row.LOW{border-left-color:var(--text-muted);}
+  .alert-tag{
+    font-size:9px;font-weight:600;padding:1px 7px;border-radius:4px;white-space:nowrap;height:fit-content;
+    text-transform:uppercase;letter-spacing:0.5px;margin-top:1px;
+  }
+  .alert-row.CRITICAL .alert-tag{background:rgba(255,77,94,0.18);color:var(--danger);}
+  .alert-row.HIGH .alert-tag{background:rgba(255,176,32,0.18);color:var(--warn);}
+  .alert-row.MEDIUM .alert-tag{background:rgba(91,127,255,0.18);color:var(--info);}
+  .alert-row.LOW .alert-tag{background:rgba(124,138,153,0.18);color:var(--text-muted);}
+  .alert-body{flex:1;min-width:0;}
+  .alert-msg{color:var(--text-primary);line-height:1.4;}
+  .alert-meta{color:var(--text-dim);font-size:10px;margin-top:3px;}
+  .cursor{display:inline-block;width:7px;height:13px;background:var(--trust);margin-left:4px;
+    animation:pulse 1s steps(2) infinite;vertical-align:middle;}
+  .empty-state{color:var(--text-dim);font-size:12px;padding:20px;text-align:center;}
+
+  /* ---------- logs panel ---------- */
+  .logs-toolbar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;}
+  .logs-toolbar select, .logs-toolbar input{
+    background:#0d1217;border:1px solid var(--panel-border);color:var(--text-primary);
+    font-family:'IBM Plex Mono', monospace;font-size:11px;padding:6px 9px;border-radius:6px;
+  }
+  .logs-toolbar input{width:150px;}
+  .logs-toolbar select:focus, .logs-toolbar input:focus{outline:1px solid var(--info);}
+  .log-feed{
+    max-height:340px;overflow-y:auto;display:flex;flex-direction:column;gap:5px;margin-top:12px;
+    font-size:11.5px;
+  }
+  .log-feed::-webkit-scrollbar{width:6px;}
+  .log-feed::-webkit-scrollbar-thumb{background:var(--panel-border);border-radius:4px;}
+  .log-row{
+    display:flex;gap:10px;padding:7px 10px;border-radius:6px;background:#0d1217;
+    border-left:3px solid var(--text-dim);align-items:baseline;
+  }
+  .log-row.ERROR, .log-row.CRITICAL{border-left-color:var(--danger);}
+  .log-row.WARNING{border-left-color:var(--warn);}
+  .log-row.INFO{border-left-color:var(--info);}
+  .log-row.DEBUG{border-left-color:var(--text-dim);}
+  .log-level{
+    font-size:9px;font-weight:600;padding:1px 7px;border-radius:4px;white-space:nowrap;
+    text-transform:uppercase;letter-spacing:0.5px;
+  }
+  .log-row.ERROR .log-level, .log-row.CRITICAL .log-level{background:rgba(255,77,94,0.18);color:var(--danger);}
+  .log-row.WARNING .log-level{background:rgba(255,176,32,0.18);color:var(--warn);}
+  .log-row.INFO .log-level{background:rgba(91,127,255,0.18);color:var(--info);}
+  .log-row.DEBUG .log-level{background:rgba(124,138,153,0.18);color:var(--text-muted);}
+  .log-component{color:var(--text-dim);font-size:10px;white-space:nowrap;}
+  .log-msg{flex:1;min-width:0;color:var(--text-primary);overflow-wrap:anywhere;}
+  .log-time{color:var(--text-dim);font-size:10px;white-space:nowrap;}
+
+  footer{margin-top:18px;text-align:center;color:var(--text-dim);font-size:10.5px;letter-spacing:0.5px;}
+</style>
+</head>
+<body>
+
+<header>
+  <div class="brand">
+    <div class="brand-mark"></div>
+    <div>
+      <h1>ZERO TRUST <span style="color:var(--text-muted);font-weight:500;">// IoT Security Engine</span></h1>
+      <div class="sub">never trust · always verify · continuously</div>
+    </div>
+  </div>
+  <div class="live-status">
+    <span class="live-dot" id="liveDot"></span>
+    <span id="liveLabel">conectando ao engine...</span>
+    <span class="tabular" id="clock" style="color:var(--text-dim);">--:--:--</span>
+  </div>
+</header>
+
+<div class="stats-row">
+  <div class="stat-card">
+    <div class="label">Dispositivos</div>
+    <div class="value tabular" id="statTotalDevices">—</div>
+  </div>
+  <div class="stat-card">
+    <div class="label">Trust Score Médio</div>
+    <div class="value trust tabular" id="statAvgTrust">—</div>
+  </div>
+  <div class="stat-card">
+    <div class="label">Alertas Ativos</div>
+    <div class="value warn tabular" id="statActiveAlerts">—</div>
+  </div>
+  <div class="stat-card">
+    <div class="label">Status de Acesso</div>
+    <div class="breakdown" id="statBreakdown">
+      <span><span class="dot" style="background:var(--trust);"></span>—</span>
+      <span><span class="dot" style="background:var(--warn);"></span>—</span>
+      <span><span class="dot" style="background:var(--danger);"></span>—</span>
+    </div>
+  </div>
+</div>
+
+<div class="main-grid">
+  <div class="panel">
+    <div class="panel-title">Trust Score — Tendência Contínua <span class="hint">últimas verificações por dispositivo</span></div>
+    <canvas id="trustChart"></canvas>
+  </div>
+  <div class="panel">
+    <div class="panel-title">Alertas <span class="hint">tempo real</span></div>
+    <div class="alert-feed" id="alertFeed">
+      <div class="empty-state">aguardando eventos...</div>
+    </div>
+  </div>
+</div>
+
+<div class="panel">
+  <div class="panel-title">Dispositivos Monitorados <span class="hint">verificação contínua de confiança</span></div>
+  <div class="device-grid" id="deviceGrid">
+    <div class="empty-state">nenhum dispositivo registrado ainda — rode init_devices.py</div>
+  </div>
+</div>
+
+<div class="panel" style="margin-top:16px;">
+  <div class="panel-title">
+    Logs do Sistema <span class="hint">auth · trust · anomalias · erros</span>
+  </div>
+  <div class="logs-toolbar">
+    <select id="logLevelFilter">
+      <option value="">todos os níveis</option>
+      <option value="ERROR">ERROR</option>
+      <option value="WARNING">WARNING</option>
+      <option value="INFO">INFO</option>
+      <option value="DEBUG">DEBUG</option>
+    </select>
+    <input type="text" id="logComponentFilter" placeholder="componente (ex: security)">
+    <input type="text" id="logDeviceFilter" placeholder="device_id">
+  </div>
+  <div class="log-feed" id="logFeed">
+    <div class="empty-state">aguardando eventos...</div>
+  </div>
+</div>
+
+<footer>Zero Trust Engine · Flask API + SQLite + Mosquitto MQTT · atualização automática a cada 3s</footer>
+
+<script>
+const STATUS_COLOR = { ALLOW: '#19e3c2', CHALLENGE: '#ffb020', DENY: '#ff4d5e' };
+const LINE_PALETTE = ['#19e3c2', '#ffb020', '#5b7fff', '#ff4d5e', '#c792ea', '#7c8a99'];
+
+function colorForDevice(deviceId, index){
+  return LINE_PALETTE[index % LINE_PALETTE.length];
+}
+
+function fmtTime(ts){
+  if(!ts) return '—';
+  const d = new Date(ts * 1000);
+  return d.toLocaleTimeString('pt-BR', {hour:'2-digit', minute:'2-digit', second:'2-digit'});
+}
+
+function timeAgo(ts){
+  if(!ts) return 'nunca';
+  const diff = Math.max(0, (Date.now()/1000) - ts);
+  if(diff < 5) return 'agora';
+  if(diff < 60) return Math.floor(diff) + 's atrás';
+  if(diff < 3600) return Math.floor(diff/60) + 'min atrás';
+  return Math.floor(diff/3600) + 'h atrás';
+}
+
+// ---------------- clock ----------------
+function tickClock(){
+  document.getElementById('clock').textContent = new Date().toLocaleTimeString('pt-BR');
+}
+setInterval(tickClock, 1000);
+tickClock();
+
+// ---------------- trust chart ----------------
+const ctx = document.getElementById('trustChart').getContext('2d');
+const trustChart = new Chart(ctx, {
+  type: 'line',
+  data: { datasets: [] },
+  options: {
+    responsive: true,
+    animation: false,
+    interaction: { mode: 'nearest', intersect: false },
+    scales: {
+      x: {
+        type: 'linear',
+        ticks: { display: false },
+        grid: { color: 'rgba(255,255,255,0.04)' }
+      },
+      y: {
+        min: 0, max: 100,
+        ticks: { color: '#7c8a99', font: { family: 'IBM Plex Mono', size: 10 } },
+        grid: { color: 'rgba(255,255,255,0.05)' }
+      }
+    },
+    plugins: {
+      legend: {
+        labels: { color: '#a7b3bf', font: { family: 'IBM Plex Mono', size: 10.5 }, boxWidth: 10, usePointStyle: true }
+      },
+      tooltip: {
+        callbacks: {
+          label: (item) => `${item.dataset.label}: ${item.parsed.y.toFixed(1)}`
+        }
+      }
+    }
+  }
+});
+
+async function refreshTrustChart(){
+  try{
+    const res = await fetch('/api/trust-history');
+    const rows = await res.json();
+    const byDevice = {};
+    rows.forEach(r => {
+      if(!byDevice[r.device_id]) byDevice[r.device_id] = [];
+      byDevice[r.device_id].push({ x: r.timestamp, y: r.score });
+    });
+    const deviceIds = Object.keys(byDevice).sort();
+    trustChart.data.datasets = deviceIds.map((id, i) => ({
+      label: id,
+      data: byDevice[id],
+      borderColor: colorForDevice(id, i),
+      backgroundColor: colorForDevice(id, i),
+      borderWidth: 2,
+      pointRadius: 0,
+      tension: 0.25,
+    }));
+    trustChart.update('none');
+  }catch(e){ console.error('trust history fetch failed', e); }
+}
+
+// ---------------- device radar gauges ----------------
+function radarGaugeSVG(score, color){
+  const r = 34, c = 2 * Math.PI * r;
+  const pct = Math.max(0, Math.min(100, score)) / 100;
+  const offset = c * (1 - pct);
+  return `
+    <svg width="84" height="84" viewBox="0 0 84 84">
+      <circle cx="42" cy="42" r="${r}" fill="none" stroke="rgba(255,255,255,0.06)" stroke-width="6"/>
+      <circle cx="42" cy="42" r="${r}" fill="none" stroke="${color}" stroke-width="6"
+        stroke-dasharray="${c}" stroke-dashoffset="${offset}" stroke-linecap="round"
+        style="filter: drop-shadow(0 0 4px ${color}88); transition: stroke-dashoffset 0.6s ease;"/>
+    </svg>`;
+}
+
+async function refreshDevices(){
+  try{
+    const res = await fetch('/api/devices');
+    const devices = await res.json();
+    const grid = document.getElementById('deviceGrid');
+
+    if(devices.length === 0){
+      grid.innerHTML = '<div class="empty-state">nenhum dispositivo registrado ainda — rode init_devices.py</div>';
+      return;
+    }
+
+    grid.innerHTML = devices.map(d => {
+      const color = STATUS_COLOR[d.status] || '#7c8a99';
+      return `
+        <div class="device-card">
+          <div class="radar-gauge">
+            <div class="radar-sweep"></div>
+            ${radarGaugeSVG(d.trust_score, color)}
+            <div class="score-text">
+              <div class="num tabular" style="color:${color};">${d.trust_score.toFixed(0)}</div>
+            </div>
+          </div>
+          <div class="device-name">${d.name}</div>
+          <div class="device-type">${d.device_type.replace(/_/g,' ')}</div>
+          <div class="badge ${d.status}">${d.status}</div>
+          <div class="last-seen">visto ${timeAgo(d.last_seen)}</div>
+        </div>`;
+    }).join('');
+
+    // stats derived from device list (allow/challenge/deny breakdown rendered separately via /api/stats)
+  }catch(e){ console.error('devices fetch failed', e); }
+}
+
+// ---------------- stats cards ----------------
+async function refreshStats(){
+  try{
+    const res = await fetch('/api/stats');
+    const s = await res.json();
+    document.getElementById('statTotalDevices').textContent = s.total_devices;
+    document.getElementById('statAvgTrust').textContent = s.avg_trust_score.toFixed(1);
+    document.getElementById('statActiveAlerts').textContent = s.active_alerts;
+    document.getElementById('statBreakdown').innerHTML = `
+      <span><span class="dot" style="background:var(--trust);"></span>${s.devices_allow} allow</span>
+      <span><span class="dot" style="background:var(--warn);"></span>${s.devices_challenge} challenge</span>
+      <span><span class="dot" style="background:var(--danger);"></span>${s.devices_deny} deny</span>
+    `;
+    document.getElementById('liveDot').style.background = 'var(--trust)';
+    document.getElementById('liveLabel').textContent = 'engine ativo';
+  }catch(e){
+    document.getElementById('liveDot').style.background = 'var(--danger)';
+    document.getElementById('liveLabel').textContent = 'sem conexão com a API';
+  }
+}
+
+// ---------------- alerts feed ----------------
+let lastAlertId = 0;
+async function refreshAlerts(){
+  try{
+    const res = await fetch('/api/alerts?limit=40');
+    const alerts = await res.json();
+    const feed = document.getElementById('alertFeed');
+
+    if(alerts.length === 0){
+      feed.innerHTML = '<div class="empty-state">nenhum alerta até agora <span class="cursor"></span></div>';
+      return;
+    }
+
+    feed.innerHTML = alerts.map(a => `
+      <div class="alert-row ${a.severity}">
+        <span class="alert-tag">${a.severity}</span>
+        <div class="alert-body">
+          <div class="alert-msg">${a.message}</div>
+          <div class="alert-meta">${a.device_id} · ${a.alert_type} · ${fmtTime(a.timestamp)}</div>
+        </div>
+      </div>
+    `).join('') + '<div class="empty-state" style="padding:6px;"><span class="cursor"></span></div>';
+  }catch(e){ console.error('alerts fetch failed', e); }
+}
+
+function escapeHtml(str){
+  const div = document.createElement('div');
+  div.textContent = str == null ? '' : String(str);
+  return div.innerHTML;
+}
+
+// ---------------- logs feed ----------------
+async function refreshLogs(){
+  try{
+    const level = document.getElementById('logLevelFilter').value;
+    const component = document.getElementById('logComponentFilter').value.trim();
+    const deviceId = document.getElementById('logDeviceFilter').value.trim();
+
+    const params = new URLSearchParams({ limit: 150 });
+    if(level) params.set('level', level);
+    if(component) params.set('component', component);
+    if(deviceId) params.set('device_id', deviceId);
+
+    const res = await fetch('/api/logs?' + params.toString());
+    const rows = await res.json();
+    const feed = document.getElementById('logFeed');
+
+    if(rows.length === 0){
+      feed.innerHTML = '<div class="empty-state">nenhum log encontrado para esse filtro</div>';
+      return;
+    }
+
+    feed.innerHTML = rows.map(r => `
+      <div class="log-row ${r.level}">
+        <span class="log-time tabular">${fmtTime(r.timestamp)}</span>
+        <span class="log-level">${r.level}</span>
+        <span class="log-component">${escapeHtml(r.component)}${r.device_id ? ' · ' + escapeHtml(r.device_id) : ''}</span>
+        <span class="log-msg">${escapeHtml(r.message)}</span>
+      </div>
+    `).join('');
+  }catch(e){ console.error('logs fetch failed', e); }
+}
+document.getElementById('logLevelFilter').addEventListener('change', refreshLogs);
+document.getElementById('logComponentFilter').addEventListener('input', refreshLogs);
+document.getElementById('logDeviceFilter').addEventListener('input', refreshLogs);
+
+// ---------------- polling loop ----------------
+async function refreshAll(){
+  await Promise.all([refreshStats(), refreshDevices(), refreshTrustChart(), refreshAlerts(), refreshLogs()]);
+}
+refreshAll();
+setInterval(refreshAll, 3000);
+</script>
+</body>
+</html>
